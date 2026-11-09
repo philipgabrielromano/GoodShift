@@ -21,6 +21,7 @@ import { EMAIL_TYPE_IDS, emailBrandingConfigSchema } from "@shared/schema";
 import { TIMEZONE, getNotificationEmails, requireAuth, requireAdmin, requireManager, checkAndSendHRNotification, getFeaturePermissions, invalidatePermissionsCache, requireFeatureAccess, userHasFeature, addDaysInET, bulkActionLimiter, readLimiter } from "./middleware";
 import { generateSchedule } from "./schedule-generator";
 import { registerUKGRoutes } from "./routes/ukg";
+import { registerEmployeeListRoute } from "./routes/employee-list";
 import { registerGlobalSettingsRoutes } from "./routes/globalSettings";
 import { registerOccurrenceRoutes } from "./routes/occurrences";
 import { registerShiftTradeRoutes } from "./routes/shift-trades";
@@ -85,72 +86,7 @@ export async function registerRoutes(
   }
 
   // === Employees ===
-  app.get(api.employees.list.path, requireAuth, async (req, res) => {
-    const user = (req.session as any)?.user;
-    
-    let employees = await storage.getEmployees();
-    
-    // Filter by active/inactive status (inactive only available to roles that
-    // can edit employees — built-in admin/manager or any custom role with the
-    // employees.edit feature granted).
-    const showInactive = req.query.showInactive === "true";
-    const canSeeInactive = await userHasFeature(user, "employees.edit");
-    if (showInactive && canSeeInactive) {
-      employees = employees.filter(emp => !emp.isActive);
-    } else {
-      employees = employees.filter(emp => emp.isActive);
-    }
-    
-    // Filter by retail job codes if requested
-    const retailOnly = req.query.retailOnly === "true";
-    if (retailOnly) {
-      employees = employees.filter(emp => 
-        RETAIL_JOB_CODES.some(code => emp.jobTitle.toUpperCase().includes(code))
-      );
-    }
-    
-    // Every non-admin is deny-by-default and sees employees only at explicitly
-    // assigned locations. An empty assignment list therefore returns no roster.
-    employees = await filterEmployeesByLocationScope(user, employees);
-    
-    // Non-admin, non-viewer users must have employees.view to see the full list
-    if (user && user.role !== "admin" && user.role !== "viewer") {
-      const canViewEmployees = await userHasFeature(user, "employees.view");
-      if (!canViewEmployees) {
-        return res.status(403).json({ message: "Access denied" });
-      }
-    }
-
-    // Viewers can only see employees for published schedules
-    // They get limited employee data (just what's needed for schedule viewing)
-    // Also filter out hidden employees for viewers
-    if (user?.role === "viewer") {
-      // Filter out hidden employees for viewers
-      employees = employees.filter(emp => !emp.isHiddenFromSchedule);
-      
-      // Return limited employee data for schedule viewing
-      const limitedEmployees = employees.map(emp => ({
-        id: emp.id,
-        name: emp.name,
-        jobTitle: emp.jobTitle,
-        location: emp.location,
-        employmentType: emp.employmentType,
-        maxWeeklyHours: emp.maxWeeklyHours,
-        isActive: emp.isActive,
-        isHiddenFromSchedule: emp.isHiddenFromSchedule,
-        color: emp.color,
-        // Exclude sensitive fields like email, ukgId, etc.
-        email: "",
-        ukgEmployeeId: null,
-        hireDate: null,
-        preferredDaysPerWeek: emp.preferredDaysPerWeek,
-        nonWorkingDays: emp.nonWorkingDays,
-      }));
-      return res.json(limitedEmployees);
-    }
-    
-    res.json(employees);
-  });
+  registerEmployeeListRoute(app);
 
   app.get(api.employees.get.path, requireAuth, async (req, res) => {
     const user = (req.session as any)?.user;

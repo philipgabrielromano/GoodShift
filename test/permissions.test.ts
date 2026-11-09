@@ -59,6 +59,7 @@ import { registerTrailerManifestRoutes } from "../server/routes/trailerManifests
 import { registerWarehouseInventoryRoutes } from "../server/routes/warehouseInventory";
 import { registerReportRoutes } from "../server/routes/reports";
 import { registerRosterRoutes } from "../server/routes/roster";
+import { registerEmployeeListRoute } from "../server/routes/employee-list";
 import { registerUKGRoutes } from "../server/routes/ukg";
 import { registerGlobalSettingsRoutes } from "../server/routes/globalSettings";
 import { registerTruckRouteRoutes } from "../server/routes/truckRoutes";
@@ -942,6 +943,7 @@ function buildTestApp() {
   registerWarehouseInventoryRoutes(app);
   registerReportRoutes(app);
   registerRosterRoutes(app);
+  registerEmployeeListRoute(app);
   registerUKGRoutes(app);
   registerGlobalSettingsRoutes(app);
   registerTruckRouteRoutes(app);
@@ -1518,6 +1520,71 @@ const HOLD_BLOCKER_ROW = { id: 11, order_ymd: "2026-11-01", submitted_after_cuto
 const isHoldQuery = (sql: string) => /submitted_after_cutoff/.test(sql);
 const holdRowsFor = (params: unknown[]) => (params.includes("Test Store A") ? [HOLD_BLOCKER_ROW] : []);
 const TR_ORDER_BODY = { orderDate: "2026-11-01", orderType: "Transfer and Receive", location: "Test Store A" };
+
+test("schedule-only roles get a limited roster within assigned stores", async () => {
+  const viewRoles = await getAllowedRoles("schedule.view");
+  const employeeRoles = await getAllowedRoles("employees.view");
+  const location = await storage.createLocation({ name: "Schedule roster scope" });
+  const other = await storage.createLocation({ name: "Other roster scope" });
+  const employee = await storage.createEmployee({
+    name: "Visible roster employee", email: "private@roster.test",
+    jobTitle: "CASHSLS", location: location.name, ukgEmployeeId: "private-ukg",
+  });
+  await storage.createEmployee({
+    name: "Hidden roster employee", email: "hidden@roster.test",
+    jobTitle: "CASHSLS", location: location.name, isHiddenFromSchedule: true,
+  });
+  await storage.createEmployee({
+    name: "Inactive roster employee", email: "inactive@roster.test",
+    jobTitle: "CASHSLS", location: location.name, isActive: false,
+  });
+  await storage.createEmployee({
+    name: "Other store employee", email: "other@roster.test",
+    jobTitle: "CASHSLS", location: other.name,
+  });
+  const login = async (role: string, locationIds: string[]) =>
+    (await request({ method: "POST", path: "/_test/login", body: { role, locationIds } })).cookie!;
+  try {
+    await setAllowedRoles("schedule.view", ["admin", "viewer", "ordering", "schedule_only_test"]);
+    await setAllowedRoles("employees.view", ["admin", "manager"]);
+    for (const role of ["ordering", "schedule_only_test", "viewer"]) {
+      const cookie = await login(role, [String(location.id)]);
+      for (const path of ["/api/employees?retailOnly=true", "/api/employees?showInactive=true"]) {
+        const response = await request({ method: "GET", path, cookie });
+        assert.equal(response.status, 200);
+        assert.deepEqual(response.body.map((e: any) => e.id), [employee.id]);
+        assert.equal(response.body[0].email, "");
+        assert.equal(response.body[0].ukgEmployeeId, null);
+        assert.equal(response.body[0].hireDate, null);
+        assert.deepEqual(Object.keys(response.body[0]).sort(), [
+          "id", "name", "jobTitle", "location", "employmentType", "maxWeeklyHours",
+          "isActive", "isHiddenFromSchedule", "color", "email", "ukgEmployeeId",
+          "hireDate", "preferredDaysPerWeek", "nonWorkingDays",
+        ].sort());
+      }
+      for (const scope of [[], ["nonexistent-location"]]) {
+        const scopedCookie = await login(role, scope);
+        const empty = await request({ method: "GET", path: "/api/employees", cookie: scopedCookie });
+        assert.equal(empty.status, 200);
+        assert.deepEqual(empty.body, []);
+      }
+    }
+    const denied = await login("no_roster_access", [String(location.id)]);
+    assert.equal((await request({ method: "GET", path: "/api/employees", cookie: denied })).status, 403);
+    assert.equal((await request({ method: "GET", path: "/api/employees" })).status, 401);
+    const manager = await login("manager", [String(location.id)]);
+    const full = await request({ method: "GET", path: "/api/employees", cookie: manager });
+    assert.equal(full.status, 200);
+    assert.equal(full.body.find((e: any) => e.id === employee.id).email, employee.email);
+    assert.ok(full.body.every((e: any) => e.location === location.name));
+    await setAllowedRoles("schedule.view", ["admin"]);
+    const revoked = await login("ordering", [String(location.id)]);
+    assert.equal((await request({ method: "GET", path: "/api/employees", cookie: revoked })).status, 403);
+  } finally {
+    await setAllowedRoles("schedule.view", viewRoles);
+    await setAllowedRoles("employees.view", employeeRoles);
+  }
+});
 
 test("reconciliation hold lookup is limited to the caller's own stores", async t => {
   const { mysqlPool } = await import("../server/mysql");
