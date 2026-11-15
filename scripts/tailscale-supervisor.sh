@@ -4,7 +4,7 @@ set -uo pipefail
 state_dir="$HOME/.tailscale"
 socket="$state_dir/tailscaled.sock"
 port=13306
-peer="${REPLITPROXY_HOST:-replitproxy}"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 interval="${TS_SUPERVISOR_INTERVAL:-30}"
 retry_base="${TS_SUPERVISOR_RETRY_BASE:-60}"
 mkdir -p "$state_dir"
@@ -60,7 +60,7 @@ while true; do
     [[ -n "$proxy_pid" ]] && wait "$proxy_pid" 2>/dev/null || true
     echo "[Tailscale] Starting local MySQL proxy listener"
     socat "TCP-LISTEN:$port,bind=127.0.0.1,fork,reuseaddr" \
-      "EXEC:tailscale --socket=$socket nc $peer 3306" 9>&- &
+      "EXEC:node $script_dir/tailscale-mysql-connect.cjs" 9>&- &
     proxy_pid=$!
   fi
 

@@ -24,3 +24,11 @@ Do not attribute a Tailscale setup timeout to invalid credentials without an exp
 **Why:** Production once logged successful machine authorization followed by a setup timeout. The startup script exited before starting both the proxy and its watchdog, leaving orders unavailable indefinitely. Name-based watchdog checks also reported a missing daemon while its socket was already occupied.
 
 **How to apply:** Test failed initial joins, eventual reconnection, child restarts, duplicate-supervisor prevention, and app-crash cleanup together. A local proxy listener alone does not establish remote database readiness; verify a read-only database probe after publishing. Never replay order submissions during recovery.
+
+# Userspace relay resolution
+
+Resolve the relay from the live tailnet peer list to a Tailscale IP; do not assume the short machine name resolves via `tailscale nc`.
+
+**Why:** Removing the earlier peer-discovery step exposed a production DNS failure: `replitproxy` was sent to the host metadata DNS resolver and returned no such host. A working local listener still yielded order failures.
+
+**How to apply:** Match the configured peer name or DNS name unambiguously, require a usable tailnet address, and refresh resolution for new connections. Test the actual connection helper's arguments, not just that a fake proxy process started. Verify tailnet Running separately from name resolution before declaring recovery.

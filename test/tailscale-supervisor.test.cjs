@@ -6,6 +6,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { setTimeout: delay } = require("node:timers/promises");
+const { resolveRelay } = require("../scripts/tailscale-mysql-connect.cjs");
+
+test("relay discovery uses verified addresses and fails closed on absent or duplicate peers", () => {
+  const relay = { HostName: "ReplitProxy", DNSName: "replitproxy.example.ts.net.", TailscaleIPs: ["100.64.0.42"] };
+  const status = { BackendState: "Running", Peer: { one: relay } };
+  assert.equal(resolveRelay(status), "100.64.0.42");
+  assert.equal(resolveRelay(status, "replitproxy.example.ts.net"), "100.64.0.42");
+  assert.equal(resolveRelay(status, "100.64.0.43"), "100.64.0.43");
+  assert.throws(() => resolveRelay({ ...status, BackendState: "Starting" }));
+  assert.throws(() => resolveRelay({ ...status, Peer: {} }));
+  assert.throws(() => resolveRelay({ ...status, Peer: { one: relay, two: relay } }));
+  assert.throws(() => resolveRelay({ ...status, Peer: { one: { ...relay, TailscaleIPs: [] } } }));
+});
 
 function fixture() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "tailscale-test-"));
@@ -109,4 +122,30 @@ test("missing auth key preserves optional VPN startup", () => {
   });
   assert.equal(result.status, 0);
   assert.match(result.stdout, /No TAILSCALE_AUTH_KEY/);
+});
+
+test("connection helper passes the discovered IP to nc and refreshes it on reconnect", () => {
+  const f = fixture();
+  try {
+    f.write("external", "yes");
+    f.write("state", "Running");
+    for (const address of ["100.64.0.42", "100.64.0.43"]) {
+      f.write("peers", JSON.stringify({ one: {
+        HostName: "replitproxy", DNSName: "replitproxy.example.ts.net.",
+        TailscaleIPs: [address],
+      } }));
+      const result = spawnSync(process.execPath, ["scripts/tailscale-mysql-connect.cjs"], {
+        env: f.env, encoding: "utf8", timeout: 7000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(f.read("events"), new RegExp(`nc ${address.replaceAll(".", "\\.")} 3306`));
+    }
+    f.write("peers", "{}");
+    const before = f.read("events");
+    const missing = spawnSync(process.execPath, ["scripts/tailscale-mysql-connect.cjs"], {
+      env: f.env, encoding: "utf8", timeout: 7000,
+    });
+    assert.equal(missing.status, 1);
+    assert.equal(f.read("events"), before, "no connection is attempted to an unverified short hostname");
+  } finally { fs.rmSync(f.home, { recursive: true, force: true }); }
 });

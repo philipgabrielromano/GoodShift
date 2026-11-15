@@ -20,7 +20,12 @@ if (kind === "tailscaled" || kind === "socat") {
     try { process.kill(pid, 0); alive = true; } catch {}
   }
   if (!alive) process.exit(1);
-  console.log(JSON.stringify({ BackendState: read("state") || "NeedsLogin" }));
+  console.log(JSON.stringify({
+    BackendState: read("state") || "NeedsLogin",
+    Peer: read("peers") ? JSON.parse(read("peers")) : {},
+  }));
+} else if (process.argv.includes("nc")) {
+  log(process.argv.slice(process.argv.indexOf("nc")).join(" "));
 } else if (process.argv.includes("up")) {
   const count = Number(read("attempts") || 0) + 1;
   fs.writeFileSync(file("attempts"), String(count));
