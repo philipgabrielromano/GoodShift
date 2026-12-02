@@ -105,7 +105,7 @@ export function registerCreditCardInspectionRoutes(app: Express) {
         return res.status(400).json({ message: `Photo could not be attached: ${err.message}` });
       }
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("Error creating credit card inspection:", err);
       res.status(500).json({ message: "Failed to create credit card inspection" });

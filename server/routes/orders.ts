@@ -750,7 +750,7 @@ export function registerOrderRoutes(app: Express) {
         conn.release();
       }
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Orders] Error creating order:", err);
       res.status(errorStatus(err)).json({ message: "Failed to submit order" });
@@ -990,7 +990,7 @@ export function registerOrderRoutes(app: Express) {
         body = confirmActualsSchema.parse(req.body);
       } catch (e) {
         if (e instanceof z.ZodError) {
-          return res.status(400).json({ message: e.errors[0].message });
+          return res.status(400).json({ message: e.issues[0].message });
         }
         throw e;
       }
@@ -1631,7 +1631,7 @@ export function registerOrderRoutes(app: Express) {
         try { conn.release(); } catch { /* ignore */ }
       }
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Orders] Error approving order:", err);
       res.status(errorStatus(err)).json({ message: "Failed to approve order" });
@@ -1812,7 +1812,7 @@ export function registerOrderRoutes(app: Express) {
       });
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Orders] Bulk approve failed:", err);
       res.status(errorStatus(err)).json({ message: "Bulk approve failed" });
@@ -1906,7 +1906,7 @@ export function registerOrderRoutes(app: Express) {
         try { conn.release(); } catch { /* ignore */ }
       }
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Orders] Error denying order:", err);
       res.status(errorStatus(err)).json({ message: "Failed to deny order" });
@@ -2166,7 +2166,7 @@ export function registerOrderRoutes(app: Express) {
         conn.release();
       }
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Orders] Error updating order:", err);
       res.status(errorStatus(err)).json({ message: "Failed to update order" });

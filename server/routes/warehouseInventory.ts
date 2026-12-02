@@ -216,7 +216,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       }, user);
       res.status(201).json(created);
     } catch (err: any) {
-      if (err?.name === "ZodError") return res.status(400).json({ message: err.errors?.[0]?.message || "Invalid input" });
+      if (err?.name === "ZodError") return res.status(400).json({ message: err.issues?.[0]?.message || "Invalid input" });
       console.error("[WarehouseTransfers] Create error:", err);
       res.status(errorStatus(err)).json({ message: err?.message || "Failed to create transfer" });
     }
@@ -244,7 +244,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       const updated = await storage.updateWarehouseTransfer(id, input, user);
       res.json(updated);
     } catch (err: any) {
-      if (err?.name === "ZodError") return res.status(400).json({ message: err.errors?.[0]?.message || "Invalid input" });
+      if (err?.name === "ZodError") return res.status(400).json({ message: err.issues?.[0]?.message || "Invalid input" });
       console.error("[WarehouseTransfers] Update error:", err);
       res.status(errorStatus(err)).json({ message: err?.message || "Failed to update transfer" });
     }
@@ -332,7 +332,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       res.json({ ...result, olderThanDays: input.olderThanDays });
     } catch (err: unknown) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0]?.message || "Invalid input" });
+        return res.status(400).json({ message: err.issues[0]?.message || "Invalid input" });
       }
       console.error("[WarehouseTransferAudits] Purge error:", err);
       const message = err instanceof Error ? err.message : "Failed to purge transfer audits";
@@ -738,7 +738,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       }
       res.json({ success: true, recipients });
     } catch (err: any) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[WarehouseInventory] Email CSV error:", err);
       res.status(errorStatus(err)).json({ message: err?.message || "Failed to email CSV" });
     }
@@ -847,7 +847,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       );
       res.status(201).json(created);
     } catch (err: any) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       // Map unique constraint violation to 409
       if (err?.code === "23505" || /unique/i.test(err?.message || "")) {
         return res.status(409).json({ message: "A count already exists for this warehouse and date." });
@@ -884,7 +884,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       }
       res.json(updated);
     } catch (err: any) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       if (err?.code === "23505") {
         return res.status(409).json({ message: "A count already exists for this warehouse and date." });
       }
@@ -926,7 +926,7 @@ export function registerWarehouseInventoryRoutes(app: Express) {
       }
       res.json(updated);
     } catch (err) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[WarehouseInventory] Items update error:", err);
       res.status(errorStatus(err)).json({ message: "Failed to update items" });
     }

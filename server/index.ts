@@ -116,7 +116,7 @@ app.use((req, res, next) => {
       // Client errors keep their message (the client relies on "invalid csrf
       // token", for one). Server errors never echo internals to the browser.
       const message = isZod
-        ? err.errors?.[0]?.message ?? "Invalid request"
+        ? err.issues?.[0]?.message ?? "Invalid request"
         : status < 500
           ? err.message || "Request failed"
           : status === 503

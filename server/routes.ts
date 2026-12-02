@@ -140,7 +140,7 @@ export async function registerRoutes(
       res.status(201).json(employee);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
@@ -160,7 +160,7 @@ export async function registerRoutes(
       res.json(employee);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Employee not found" });
     }
@@ -199,7 +199,7 @@ export async function registerRoutes(
       res.json(employee);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Employee not found" });
     }
@@ -291,7 +291,7 @@ export async function registerRoutes(
       res.status(201).json(shift);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
@@ -326,7 +326,7 @@ export async function registerRoutes(
       res.json(shift);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("Error updating shift:", err);
       return res.status(500).json({ message: "Failed to update shift" });
@@ -704,7 +704,7 @@ export async function registerRoutes(
       res.status(201).json(reqs);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
@@ -717,7 +717,7 @@ export async function registerRoutes(
       res.json(reqs);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Role requirement not found" });
     }
@@ -876,7 +876,7 @@ export async function registerRoutes(
       res.status(201).json(insertedShifts);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
@@ -909,7 +909,7 @@ export async function registerRoutes(
     } catch (err) {
       console.error("AI Schedule generation error:", err);
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       res.status(500).json({ 
         message: "Failed to generate AI schedule. Try the standard scheduler instead.",
@@ -948,7 +948,7 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Clear schedule error:", err);
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       res.status(500).json({ message: "Failed to clear schedule" });
     }
@@ -1007,7 +1007,7 @@ export async function registerRoutes(
       res.status(201).json(user);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
@@ -1028,7 +1028,7 @@ export async function registerRoutes(
       return res.status(result.status).json(result.body);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "User not found" });
     }
@@ -1075,7 +1075,7 @@ export async function registerRoutes(
     } catch (err) {
       if (err instanceof OrderLocationConflictError) return res.status(409).json({ message: err.message });
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
@@ -1127,7 +1127,7 @@ export async function registerRoutes(
     } catch (err) {
       if (err instanceof OrderLocationConflictError) return res.status(409).json({ message: err.message });
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Location not found" });
     }
@@ -1157,8 +1157,8 @@ export async function registerRoutes(
       const preset = await storage.createShiftPreset(input);
       res.status(201).json(preset);
     } catch (err: any) {
-      if (err?.errors) {
-        return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(400).json({ message: "Invalid shift preset data" });
     }
@@ -1170,8 +1170,8 @@ export async function registerRoutes(
       const preset = await storage.updateShiftPreset(Number(req.params.id), input);
       res.json(preset);
     } catch (err: any) {
-      if (err?.errors) {
-        return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Shift preset not found" });
     }
@@ -1544,7 +1544,7 @@ export async function registerRoutes(
       res.json({ message: "Permissions updated successfully" });
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Permissions] Error updating:", err);
       res.status(500).json({ message: "Failed to update permissions" });
@@ -1578,7 +1578,7 @@ export async function registerRoutes(
       res.status(201).json(created);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Roles] Error creating:", err);
       res.status(500).json({ message: "Failed to create role" });
@@ -1596,7 +1596,7 @@ export async function registerRoutes(
       res.json(updated);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       console.error("[Roles] Error updating:", err);
       res.status(500).json({ message: "Failed to update role" });
@@ -1645,7 +1645,7 @@ export async function registerRoutes(
       await storage.setDirectReportsForManager(userId, uniqueIds);
       res.json({ message: "Direct reports updated", employeeIds: uniqueIds });
     } catch (err) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[DirectReports] Error updating:", err);
       res.status(500).json({ message: "Failed to update direct reports" });
     }
@@ -1702,7 +1702,7 @@ export async function registerRoutes(
       const saved = await storage.getVisibleJobTitlesFor(viewerJobTitle);
       res.json({ message: "Visibility updated", viewerJobTitle, visibleJobTitles: saved });
     } catch (err) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[JobTitleVisibility] Error updating:", err);
       res.status(500).json({ message: "Failed to update job title visibility" });
     }

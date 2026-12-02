@@ -284,7 +284,7 @@ export function registerCoachingRoutes(app: Express) {
       });
 
       if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid coaching log data", details: parsed.error.errors });
+        return res.status(400).json({ error: "Invalid coaching log data", details: parsed.error.issues });
       }
 
       if (user.role !== "admin") {
@@ -397,7 +397,7 @@ export function registerCoachingRoutes(app: Express) {
       const logId = Number(req.params.id);
       const parsedAttachment = updateAttachmentSchema.safeParse(req.body);
       if (!parsedAttachment.success) {
-        return res.status(400).json({ error: "Invalid attachment data", details: parsedAttachment.error.errors });
+        return res.status(400).json({ error: "Invalid attachment data", details: parsedAttachment.error.issues });
       }
       const { attachmentUrl, attachmentName } = parsedAttachment.data;
 

@@ -31,7 +31,7 @@ export function registerTractorRoutes(app: Express) {
         res.status(201).json(created);
       } catch (err) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         console.error("[Tractors] Create error:", err);
         res.status(500).json({ message: "Failed to create tractor" });
@@ -55,7 +55,7 @@ export function registerTractorRoutes(app: Express) {
         res.json(updated);
       } catch (err) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         console.error("[Tractors] Update error:", err);
         res.status(500).json({ message: "Failed to update tractor" });

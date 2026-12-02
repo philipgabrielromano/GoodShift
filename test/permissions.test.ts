@@ -1375,6 +1375,24 @@ test("admin shortcut: even with no permission row, admin role bypasses the gate"
   }
 });
 
+test("Zod 4 route validation returns useful 400 responses rather than internal errors", async () => {
+  const cookie = await loginAs("admin");
+  for (const path of ["/api/trailers", "/api/tractors", "/api/truck-routes", "/api/task-assignments"]) {
+    const res = await request({ method: "POST", path, body: {}, cookie });
+    assert.equal(res.status, 400, `${path}: ${JSON.stringify(res.body)}`);
+    assert.equal(typeof res.body.message, "string", path);
+    assert.ok(res.body.message.length > 0, path);
+  }
+  const branding = await request({
+    method: "POST",
+    path: "/api/global-settings",
+    body: { emailBranding: { headerColors: { order_approved: "invalid-color" } } },
+    cookie,
+  });
+  assert.equal(branding.status, 400);
+  assert.match(branding.body.message, /hex color/);
+});
+
 test("custom role with no permissions is denied across a sample of gated endpoints", async () => {
   const cookie = await loginAs(TEST_ROLE);
   // A representative slice of the table — the data-driven loop below covers

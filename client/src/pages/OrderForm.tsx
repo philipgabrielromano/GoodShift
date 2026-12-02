@@ -31,7 +31,7 @@ type OrderType = typeof ORDER_TYPES[number];
 
 const formSchema = z.object({
   orderDate: z.string().min(1, "Date is required"),
-  orderType: z.enum(ORDER_TYPES, { required_error: "Order type is required" }),
+  orderType: z.enum(ORDER_TYPES, { error: "Order type is required" }),
   location: z.string().min(1, "Location is required"),
   totesRequested: z.number().nullable().optional(),
   totesReturned: z.number().nullable().optional(),

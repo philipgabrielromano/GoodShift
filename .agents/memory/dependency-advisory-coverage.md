@@ -18,3 +18,14 @@ and the advisory it addressed (GHSA-vfj7-8cjw-p6xm) was withdrawn on 2026-10-23.
 **How to apply:** Check whether an advisory is withdrawn before acting on it.
 When upstream has no patched release, report the finding and ask the owner;
 prefer upstream packages, and use overrides only to select upstream versions.
+
+Treat a successful package install as insufficient evidence that a new
+range-scoped override took effect.
+
+**Why:** In this workspace, npm 10 completed installs and updates successfully
+while a range-scoped override still left the affected transitive version in
+both the installed tree and lockfile.
+
+**How to apply:** Verify the actual dependency tree, every tracked lockfile, and
+the advisory ranges after changing resolution rules. Prefer compatible parent
+updates that remove the affected dependency when available.

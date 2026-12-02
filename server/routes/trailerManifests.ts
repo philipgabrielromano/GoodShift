@@ -120,7 +120,7 @@ export function registerTrailerManifestRoutes(app: Express) {
       const created = await storage.createTrailerManifest(input, user);
       res.status(201).json(created);
     } catch (err: any) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       if (typeof err?.message === "string" && err.message.startsWith("Unknown routeId")) {
         return res.status(400).json({ message: err.message });
       }
@@ -145,7 +145,7 @@ export function registerTrailerManifestRoutes(app: Express) {
       const updated = await storage.updateTrailerManifest(id, input);
       res.json(updated);
     } catch (err: any) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       if (typeof err?.message === "string" && err.message.startsWith("Unknown routeId")) {
         return res.status(400).json({ message: err.message });
       }
@@ -251,7 +251,7 @@ export function registerTrailerManifestRoutes(app: Express) {
         })();
       }
     } catch (err) {
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[TrailerManifests] Status error:", err);
       res.status(500).json({ message: "Failed to update status" });
     }
@@ -297,7 +297,7 @@ export function registerTrailerManifestRoutes(app: Express) {
       res.json(result);
     } catch (err) {
       if (err instanceof ManifestLockedError) return res.status(400).json({ message: err.message });
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[TrailerManifests] Adjust error:", err);
       res.status(500).json({ message: "Failed to adjust item" });
     }
@@ -327,7 +327,7 @@ export function registerTrailerManifestRoutes(app: Express) {
       res.json(result);
     } catch (err) {
       if (err instanceof ManifestLockedError) return res.status(400).json({ message: err.message });
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[TrailerManifests] Set qty error:", err);
       res.status(500).json({ message: "Failed to set quantity" });
     }
@@ -357,7 +357,7 @@ export function registerTrailerManifestRoutes(app: Express) {
       res.status(201).json(created);
     } catch (err) {
       if (err instanceof UploadClaimError) return res.status(400).json({ message: `Photo could not be attached: ${err.message}` });
-      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.issues[0].message });
       console.error("[TrailerManifests] Photo error:", err);
       res.status(500).json({ message: "Failed to attach photo" });
     }

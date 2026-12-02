@@ -29,7 +29,7 @@ export function registerGlobalSettingsRoutes(app: Express) {
       res.json(withoutCredentials(settings));
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }

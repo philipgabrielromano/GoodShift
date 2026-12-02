@@ -36,7 +36,7 @@ export function registerTrailerRoutes(app: Express) {
         res.status(201).json(created);
       } catch (err) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         console.error("[Trailers] Create error:", err);
         res.status(500).json({ message: "Failed to create trailer" });
@@ -60,7 +60,7 @@ export function registerTrailerRoutes(app: Express) {
         res.json(updated);
       } catch (err) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         console.error("[Trailers] Update error:", err);
         res.status(500).json({ message: "Failed to update trailer" });

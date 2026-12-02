@@ -237,7 +237,7 @@ export function registerUKGRoutes(app: Express) {
       res.json({ imported, updated, deactivated, errors, apiError: null });
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       if (err instanceof UKGFetchError) {
         console.error("UKG sync aborted:", err.message);
@@ -287,7 +287,7 @@ export function registerUKGRoutes(app: Express) {
       return res.json(result);
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ success: false, message: err.errors[0].message });
+        return res.status(400).json({ success: false, message: err.issues[0].message });
       }
       if (err instanceof JobAlreadyRunningError) {
         return res.status(409).json({ success: false, message: "A time clock sync is already running. Try again in a few minutes." });

@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { z } from "zod";
+import { emailBrandingConfigSchema, insertEmployeeSchema, insertShiftSchema } from "../shared/schema";
 
 const rootRequire = createRequire(new URL("../package.json", import.meta.url));
 const sandboxRequire = createRequire(new URL("../artifacts/mockup-sandbox/package.json", import.meta.url));
@@ -21,7 +23,7 @@ test("both projects require and lock Vite with all five security fixes", () => {
   for (const relative of ["../", "../artifacts/mockup-sandbox/"]) {
     const manifest = JSON.parse(readFileSync(new URL(`${relative}package.json`, import.meta.url), "utf8"));
     const lock = JSON.parse(readFileSync(new URL(`${relative}package-lock.json`, import.meta.url), "utf8"));
-    assert.equal(manifest.devDependencies.vite, "^7.3.7", relative);
+    assert.equal(manifest.devDependencies.vite, "^7.3.8", relative);
     assert.equal(lock.packages[""].devDependencies.vite, manifest.devDependencies.vite, relative);
     const viteEntries = Object.entries(lock.packages).filter(([path]) => path.endsWith("/node_modules/vite") || path === "node_modules/vite");
     assert.ok(viteEntries.length > 0, `${relative}: Vite must be present`);
@@ -46,6 +48,117 @@ function runBounded(code: string) {
   assert.equal(result.signal, null, result.stderr);
   assert.equal(result.status, 0, result.stderr);
 }
+
+test("both lockfiles exclude every assigned vulnerable dependency range", () => {
+  const atLeast = (version: string, minimum: number[]) => {
+    const parts = version.split(".").map(Number);
+    for (let i = 0; i < 3; i++) {
+      if (parts[i] !== minimum[i]) return parts[i] > minimum[i];
+    }
+    return true;
+  };
+  for (const relative of ["../", "../artifacts/mockup-sandbox/"]) {
+    const manifest = JSON.parse(readFileSync(new URL(`${relative}package.json`, import.meta.url), "utf8"));
+    const lock = JSON.parse(readFileSync(new URL(`${relative}package-lock.json`, import.meta.url), "utf8"));
+    const declaredZod = manifest.dependencies?.zod ?? manifest.devDependencies?.zod;
+    assert.equal(declaredZod, "^4.6.7", relative);
+    assert.equal(lock.packages[""].dependencies?.zod ?? lock.packages[""].devDependencies?.zod, declaredZod);
+    let zodCopies = 0;
+    for (const [path, entry] of Object.entries(lock.packages) as [string, any][]) {
+      const major = Number(entry.version?.split(".")[0]);
+      const label = `${relative}${path}@${entry.version}`;
+      if (path.endsWith("/zod")) {
+        zodCopies++;
+        assert.ok(atLeast(entry.version, [4, 6, 6]), `GHSA-mrhx-c7xc-m3w5: ${label}`);
+      }
+      if (path.endsWith("/glob") && major >= 9) {
+        assert.ok(atLeast(entry.version, [13, 0, 7]), `GHSA-3g3m-2fjr-6pw4: ${label}`);
+        if (major === 14) assert.ok(atLeast(entry.version, [14, 0, 2]), label);
+      }
+      if (path.endsWith("/minimatch") && major >= 7) {
+        assert.ok(atLeast(entry.version, [11, 0, 1]), `GHSA-g3hv-75wg-m249: ${label}`);
+      }
+      if (path.endsWith("/fast-xml-parser")) {
+        assert.ok(atLeast(entry.version, [5, 12, 1]), `GHSA-474x-hrwr-fgx4: ${label}`);
+      }
+    }
+    assert.ok(zodCopies > 0, relative);
+  }
+});
+
+for (const [name, require] of [["application", rootRequire], ["sandbox", sandboxRequire]] as const) {
+  test(`${name}: oversized constrained collections reject before parsing their contents`, () => {
+    runBounded(`
+      const assert = require("node:assert/strict");
+      const {z} = require(${JSON.stringify(require.resolve("zod"))});
+      (async () => {
+        let visited = 0;
+        const item = z.string().transform(v => { visited++; return v; });
+        for (const [schema, value] of [
+          [z.array(item).max(2), Array(100000).fill("value")],
+          [z.set(item).max(2), new Set(["a", "b", "c"])],
+          [z.map(item, item).max(2), new Map([["a", "a"], ["b", "b"], ["c", "c"]])],
+        ]) {
+          for (const result of [schema.safeParse(value), await schema.safeParseAsync(value)]) {
+            assert.equal(result.success, false);
+            assert.equal(result.error.issues.length, 1);
+            assert.equal(result.error.issues[0].code, "too_big");
+          }
+        }
+        assert.equal(visited, 0);
+        assert.deepEqual(z.array(item).max(2).parse(["a", "b"]), ["a", "b"]);
+        assert.equal(visited, 2);
+      })().catch(err => { console.error(err); process.exitCode = 1; });
+    `);
+  });
+
+  test(`${name}: form resolver accepts Zod 4 and returns field errors`, async () => {
+    const { z } = require("zod");
+    const { zodResolver } = require("@hookform/resolvers/zod");
+    const schema = z.object({ location: z.string().min(1, "Location is required") });
+    const resolve = zodResolver(schema);
+    const options = { fields: {}, shouldUseNativeValidation: false };
+    assert.deepEqual(await resolve({ location: "Store" }, {}, options), {
+      values: { location: "Store" }, errors: {},
+    });
+    const invalid = await resolve({ location: "" }, {}, options);
+    assert.equal(invalid.errors.location.message, "Location is required");
+    assert.deepEqual(invalid.values, {});
+  });
+}
+
+test("Drizzle-generated schemas and partial email branding retain validation behavior", () => {
+  const employee = { name: "Employee", email: "employee@example.test", jobTitle: "CASHSLS" };
+  assert.deepEqual(insertEmployeeSchema.parse(employee), employee);
+  assert.equal(insertEmployeeSchema.safeParse({ ...employee, maxWeeklyHours: "40" }).success, false);
+  assert.deepEqual(insertEmployeeSchema.partial().parse({ name: "Updated" }), { name: "Updated" });
+  const shift = { employeeId: 1, startTime: new Date("2026-12-02T09:00:00Z"), endTime: new Date("2026-12-02T17:00:00Z") };
+  assert.deepEqual(insertShiftSchema.parse(shift), shift);
+  assert.equal(insertShiftSchema.safeParse({ ...shift, startTime: "not a date" }).success, false);
+  for (const headerColors of [{}, { order_approved: "#00539F" }]) {
+    assert.deepEqual(emailBrandingConfigSchema.parse({ headerColors }), { headerColors });
+  }
+  assert.equal(emailBrandingConfigSchema.safeParse({ headerColors: { unknown_email: "#00539F" } }).success, false);
+  assert.equal(emailBrandingConfigSchema.safeParse({ headerColors: { order_approved: "blue" } }).success, false);
+  assert.equal(emailBrandingConfigSchema.safeParse({ unknown: true }).success, false);
+  const invalid = insertEmployeeSchema.safeParse({});
+  assert.equal(invalid.success, false);
+  if (!invalid.success) {
+    assert.ok(invalid.error instanceof z.ZodError);
+    assert.ok(invalid.error.issues[0].message);
+  }
+});
+
+test("the storage XML parser rejects unterminated stop nodes within a bounded process", () => {
+  const parserPath = createRequire(rootRequire.resolve("@google-cloud/storage")).resolve("fast-xml-parser");
+  runBounded(`
+    const assert = require("node:assert/strict");
+    const {XMLParser} = require(${JSON.stringify(parserPath)});
+    const parser = new XMLParser({ stopNodes: ["stop"] });
+    assert.deepEqual(parser.parse("<root><item>42</item></root>"), { root: { item: 42 } });
+    assert.throws(() => parser.parse("<stop>" + "<a ".repeat(100000)));
+  `);
+});
 
 test("both lockfiles exclude the three affected dependency versions", () => {
   for (const relative of ["../package-lock.json", "../artifacts/mockup-sandbox/package-lock.json"]) {

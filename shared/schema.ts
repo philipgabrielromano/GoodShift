@@ -128,7 +128,7 @@ export const emailBrandingConfigSchema = z.object({
   dynamicValueColor: hexColor.optional(),
   dynamicValueWeight: z.enum(["normal", "bold"]).optional(),
   dynamicValueItalic: z.boolean().optional(),
-  headerColors: z.record(z.enum(EMAIL_TYPE_IDS), hexColor).optional(),
+  headerColors: z.partialRecord(z.enum(EMAIL_TYPE_IDS), hexColor).optional(),
 }).strict();
 
 // Retail job codes that are scheduleable

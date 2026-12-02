@@ -56,7 +56,7 @@ export function registerTaskAssignmentRoutes(app: Express) {
   app.post("/api/task-assignments", requireFeatureAccess("task_assignment.edit"), async (req, res) => {
     const parsed = taskAssignmentValidation.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ message: parsed.error.errors[0].message });
+      return res.status(400).json({ message: parsed.error.issues[0].message });
     }
     const user = (req.session as any)?.user;
     const employee = await storage.getEmployee(parsed.data.employeeId);
@@ -83,7 +83,7 @@ export function registerTaskAssignmentRoutes(app: Express) {
     for (const item of assignments) {
       const parsed = taskAssignmentValidation.safeParse(item);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0].message });
+        return res.status(400).json({ message: parsed.error.issues[0].message });
       }
       if (employeeIds && !employeeIds.has(parsed.data.employeeId)) {
         return res.status(403).json({ message: "You can only assign tasks at your assigned store(s)" });
@@ -103,7 +103,7 @@ export function registerTaskAssignmentRoutes(app: Express) {
       const updateSchema = taskAssignmentValidation.omit({ createdBy: true }).partial();
       const parsed = updateSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0].message });
+        return res.status(400).json({ message: parsed.error.issues[0].message });
       }
       const existing = await storage.getTaskAssignment(id);
       if (!existing) {
@@ -208,7 +208,7 @@ export function registerTaskAssignmentRoutes(app: Express) {
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ message: parsed.error.errors[0].message });
+      return res.status(400).json({ message: parsed.error.issues[0].message });
     }
     const task = await storage.createCustomTask({
       userId: user.id,

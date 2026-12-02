@@ -66,7 +66,7 @@ export function registerTruckRouteRoutes(app: Express) {
         res.status(201).json(created);
       } catch (err) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         console.error("[TruckRoutes] Create error:", err);
         res.status(500).json({ message: "Failed to create route" });
@@ -90,7 +90,7 @@ export function registerTruckRouteRoutes(app: Express) {
         res.json(updated);
       } catch (err) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         console.error("[TruckRoutes] Update error:", err);
         res.status(500).json({ message: "Failed to update route" });
@@ -115,7 +115,7 @@ export function registerTruckRouteRoutes(app: Express) {
         res.json(refreshed);
       } catch (err: any) {
         if (err instanceof z.ZodError) {
-          return res.status(400).json({ message: err.errors[0].message });
+          return res.status(400).json({ message: err.issues[0].message });
         }
         if (typeof err?.message === "string" && err.message.startsWith("Unknown location id")) {
           return res.status(400).json({ message: err.message });

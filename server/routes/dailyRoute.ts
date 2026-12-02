@@ -508,7 +508,7 @@ export function registerDailyRouteRoutes(app: Express) {
 
         const parsed = createManifestSchema.safeParse(req.body);
         if (!parsed.success) {
-          return res.status(400).json({ message: parsed.error.errors[0].message });
+          return res.status(400).json({ message: parsed.error.issues[0].message });
         }
         const { date, routeId, fromLocation, toLocation, trailerNumber, driverUserId, itemQuantities, notes } = parsed.data;
 
@@ -700,7 +700,7 @@ const createManifestSchema = z.object({
   // Item names must be real manifest items: a misspelled name used to be
   // dropped silently, producing an all-zero manifest.
   itemQuantities: z.record(
-    z.string().refine(n => MANIFEST_ITEM_NAMES.has(n), n => ({ message: `Unknown manifest item: ${n}` })),
+    z.string().refine(n => MANIFEST_ITEM_NAMES.has(n), { error: issue => `Unknown manifest item: ${issue.input}` }),
     z.number().int().min(0).max(99999),
   ),
   notes: z.string().trim().max(500).nullable().optional(),
