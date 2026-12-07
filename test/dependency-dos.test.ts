@@ -9,6 +9,31 @@ import { emailBrandingConfigSchema, insertEmployeeSchema, insertShiftSchema } fr
 const rootRequire = createRequire(new URL("../package.json", import.meta.url));
 const sandboxRequire = createRequire(new URL("../artifacts/mockup-sandbox/package.json", import.meta.url));
 
+test("ws stays patched against automatic-pong memory exhaustion", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(manifest.dependencies.ws, "^8.23.1");
+  const [installedMajor, installedMinor] = rootRequire("ws/package.json").version.split(".").map(Number);
+  assert.equal(installedMajor, 8, "keep the installed ws on the compatible major");
+  assert.ok(installedMinor >= 23, "installed ws must include the security fix");
+  for (const relative of ["../", "../artifacts/mockup-sandbox/"]) {
+    const lock = JSON.parse(readFileSync(new URL(`${relative}package-lock.json`, import.meta.url), "utf8"));
+    if (relative === "../") {
+      assert.equal(lock.packages[""].dependencies.ws, manifest.dependencies.ws);
+      assert.ok(lock.packages["node_modules/ws"], "the application must lock ws");
+    }
+    for (const [path, entry] of Object.entries(lock.packages) as [string, any][]) {
+      if (path !== "node_modules/ws" && !path.endsWith("/node_modules/ws")) continue;
+      const [major, minor, patch] = entry.version.split(".").map(Number);
+      const patched = major > 8 ||
+        (major === 8 && minor >= 23) ||
+        (major === 7 && (minor > 5 || (minor === 5 && patch >= 14))) ||
+        (major === 6 && (minor > 2 || (minor === 2 && patch >= 7))) ||
+        (major === 5 && (minor > 2 || (minor === 2 && patch >= 8)));
+      assert.ok(patched, `GHSA-37g9-w4hg-h9qr: ${relative}${path}@${entry.version}`);
+    }
+  }
+});
+
 // All five advisories below affect Vite 7.0.0 through 7.3.6 and are
 // patched in 7.3.7. Check the artifact as well as the main application.
 const viteAdvisories = [
