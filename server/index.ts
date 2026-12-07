@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { errorStatus, dependencyOf } from "./errors";
 import { pool as pgPool } from "./db";
 import { mysqlPool } from "./mysql";
+import { registerSyntheticProbe } from "./syntheticProbe";
 
 const app = express();
 app.set('trust proxy', 1);
@@ -87,6 +88,15 @@ app.use((req, res, next) => {
       ]);
       const healthy = postgres === "ok" && mysql !== "down";
       res.status(healthy ? 200 : 503).json({ status: healthy ? "ok" : "degraded", postgres, mysql, timestamp: new Date().toISOString() });
+    });
+
+    // Read and write check on the orders database for the external monitor.
+    // Registered here, before sessions and CSRF: it authenticates with its own
+    // token and is disabled unless SYNTHETIC_PROBE_TOKEN is set.
+    registerSyntheticProbe(app, {
+      pool: mysqlPool,
+      token: process.env.SYNTHETIC_PROBE_TOKEN,
+      mysqlConfigured: !!(process.env.TAILSCALE_AUTH_KEY || process.env.MYSQL_HOST),
     });
 
     setupAuth(app);
