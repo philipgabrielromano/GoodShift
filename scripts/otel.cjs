@@ -103,13 +103,56 @@ function safeName(span) {
   return span.name;
 }
 
-/** Wraps a span exporter and removes everything but the allowlisted attributes. */
+// A normal request makes a handful of database calls. Bulk work (a sync that
+// inserts thousands of rows inside one trace) would otherwise export a span
+// per statement and dominate the account's trace volume, so each trace keeps
+// only its first MAX_DB_SPANS_PER_TRACE database spans.
+const MAX_DB_SPANS_PER_TRACE = 40;
+const TRACKED_TRACES = 5000;
+
+function isDatabaseSpan(span) {
+  const attributes = span.attributes || {};
+  return 'db.system' in attributes || 'db.system.name' in attributes;
+}
+
+/**
+ * Wraps a span exporter: removes everything but the allowlisted attributes,
+ * and caps the database spans exported per trace.
+ */
 class AllowlistExporter {
   constructor(inner) {
     this.inner = inner;
+    this.dbSpansByTrace = new Map();
+    this.capped = 0;
+  }
+
+  withinCap(span) {
+    if (!isDatabaseSpan(span) || typeof span.spanContext !== 'function') return true;
+    const traceId = span.spanContext().traceId;
+    const seen = this.dbSpansByTrace.get(traceId) || 0;
+    if (seen >= MAX_DB_SPANS_PER_TRACE) {
+      this.capped++;
+      return false;
+    }
+    this.dbSpansByTrace.set(traceId, seen + 1);
+    if (this.dbSpansByTrace.size > TRACKED_TRACES) {
+      // Forget the oldest traces; a Map iterates in insertion order.
+      let excess = this.dbSpansByTrace.size - TRACKED_TRACES / 2;
+      for (const key of this.dbSpansByTrace.keys()) {
+        if (excess-- <= 0) break;
+        this.dbSpansByTrace.delete(key);
+      }
+    }
+    return true;
   }
 
   export(spans, resultCallback) {
+    spans = spans.filter((span) => this.withinCap(span));
+    if (this.capped && (!this.lastCapLog || Date.now() - this.lastCapLog >= 60000)) {
+      console.log(`[otel] bulk traces: ${this.capped} database spans over the per-trace cap not exported`);
+      this.lastCapLog = Date.now();
+      this.capped = 0;
+    }
     for (const span of spans) {
       const name = safeName(span);
       if (name !== span.name) span.name = name;
@@ -190,7 +233,9 @@ function start() {
     instrumentations: [
       new HttpInstrumentation({ ignoreIncomingRequestHook: isHealthCheck }),
       new ExpressInstrumentation(),
-      new PgInstrumentation(),
+      // Only database calls made while handling a traced request or job, and no
+      // span per pool connection: background connection churn is pure noise.
+      new PgInstrumentation({ requireParentSpan: true, ignoreConnectSpans: true }),
       // Belt and braces: the statement is dropped by the allowlist anyway.
       new MySQL2Instrumentation({ maskStatement: true }),
       // Outbound fetch() calls: OpenAI and Microsoft Graph requests.
@@ -210,4 +255,4 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT && process.env.OTEL_SDK_DISABLED !==
   }
 }
 
-module.exports = { AllowlistExporter, EXPORTED_ATTRIBUTES, isHealthCheck };
+module.exports = { AllowlistExporter, EXPORTED_ATTRIBUTES, MAX_DB_SPANS_PER_TRACE, isHealthCheck };
