@@ -4,6 +4,8 @@ import { rm, readFile } from "fs/promises";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
+// express and pg are deliberately NOT bundled: scripts/otel.cjs patches them at
+// load time for tracing, which only works on modules loaded from node_modules.
 const allowlist = [
   "@google/generative-ai",
   "axios",
@@ -12,7 +14,6 @@ const allowlist = [
   "date-fns",
   "drizzle-orm",
   "drizzle-zod",
-  "express",
   "express-rate-limit",
   "express-session",
   "jsonwebtoken",
@@ -23,7 +24,6 @@ const allowlist = [
   "openai",
   "passport",
   "passport-local",
-  "pg",
   "stripe",
   "uuid",
   "ws",

@@ -19,7 +19,7 @@ trap 'echo "[lifecycle] interrupt requested"; exit 130' INT
 
 # Optional command arguments allow isolated tests without VPN/DB access.
 if [[ $# -eq 0 ]]; then
-  set -- bash -c 'bash scripts/start-tailscale.sh && exec node --unhandled-rejections=strict --require ./scripts/fatal-diagnostics.cjs dist/index.cjs'
+  set -- bash -c 'bash scripts/start-tailscale.sh && exec node --unhandled-rejections=strict --require ./scripts/fatal-diagnostics.cjs --require ./scripts/otel.cjs dist/index.cjs'
 fi
 export NODE_ENV=production
 setsid "$@" &
