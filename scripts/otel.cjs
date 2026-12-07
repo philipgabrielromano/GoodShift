@@ -119,7 +119,29 @@ class AllowlistExporter {
       // Keep the failing span and its error type; the message stays in the process.
       if (span.status && span.status.message) span.status = { code: span.status.code };
     }
-    this.inner.export(spans, resultCallback);
+    this.inner.export(spans, (result) => {
+      this.report(result);
+      resultCallback(result);
+    });
+  }
+
+  // Without this a rejected key or unreachable endpoint is completely silent.
+  // Logs the first accepted export, and failures at most once a minute, with
+  // the HTTP status or network error code only: never the error message, which
+  // can quote the endpoint's response.
+  report(result) {
+    if (result && result.code === 0) {
+      if (!this.accepted) console.log('[otel] first trace export accepted');
+      this.accepted = true;
+      return;
+    }
+    const now = Date.now();
+    if (this.lastFailureLog && now - this.lastFailureLog < 60000) return;
+    this.lastFailureLog = now;
+    const code = result && result.error ? result.error.code : undefined;
+    const reason = Number.isInteger(code) ? `HTTP ${code}`
+      : typeof code === 'string' && /^[A-Z_]{1,40}$/.test(code) ? code : 'unknown error';
+    console.error(`[otel] trace export failed: ${reason}`);
   }
 
   shutdown() {
