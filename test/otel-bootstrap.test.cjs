@@ -80,6 +80,30 @@ test("export outcome is logged with a status code only", () => {
   }
 });
 
+test("a bulk trace exports only its first database spans; other spans are untouched", () => {
+  const { AllowlistExporter, MAX_DB_SPANS_PER_TRACE } = require("../scripts/otel.cjs");
+  const lines = [];
+  const original = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    let exported = [];
+    const exporter = new AllowlistExporter({ export: (spans, done) => { exported = exported.concat(spans); done({ code: 0 }); } });
+    const span = (traceId, attributes) => ({ name: "x", attributes, events: [], links: [], status: { code: 0 }, spanContext: () => ({ traceId }) });
+    const bulk = Array.from({ length: 500 }, () => span("bulk-trace", { "db.system.name": "postgresql" }));
+    const request = [span("request-trace", { "http.request.method": "GET", "http.route": "/api/shifts" }),
+      ...Array.from({ length: 5 }, () => span("request-trace", { "db.system": "mysql" }))];
+    // Split over two exports: the cap is per trace, not per batch.
+    exporter.export([...bulk.slice(0, 250), ...request], () => {});
+    exporter.export(bulk.slice(250), () => {});
+    const traceOf = (s) => s.spanContext().traceId;
+    assert.equal(exported.filter((s) => traceOf(s) === "bulk-trace").length, MAX_DB_SPANS_PER_TRACE);
+    assert.equal(exported.filter((s) => traceOf(s) === "request-trace").length, 6);
+    assert.match(lines.join("\n"), /\[otel\] bulk traces: \d+ database spans over the per-trace cap not exported/);
+  } finally {
+    console.log = original;
+  }
+});
+
 test("only the plain liveness probe is left untraced", () => {
   const { isHealthCheck } = require("../scripts/otel.cjs");
   assert.equal(isHealthCheck({ url: "/health" }), true);
