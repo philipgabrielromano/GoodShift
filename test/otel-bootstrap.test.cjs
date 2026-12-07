@@ -57,6 +57,29 @@ test("exporter keeps only allowlisted attributes and drops messages, SQL and raw
     ["GET /api/employees/:id", "GET", "db SELECT", "db UPDATE", "request_handler", "middleware jsonParser"]);
 });
 
+test("export outcome is logged with a status code only", () => {
+  const { AllowlistExporter } = require("../scripts/otel.cjs");
+  const lines = [];
+  const original = { log: console.log, error: console.error };
+  console.log = console.error = (line) => lines.push(line);
+  try {
+    const failure = Object.assign(new Error("private-response-body"), { code: 403 });
+    const results = [{ code: 1, error: failure }, { code: 1, error: failure }, { code: 0 }, { code: 0 },
+      { code: 1, error: Object.assign(new Error("private"), { code: "private lowercase text" }) }];
+    const exporter = new AllowlistExporter({ export: (_spans, done) => done(results.shift()) });
+    let callbacks = 0;
+    for (let i = 0; i < 4; i++) exporter.export([], () => { callbacks++; });
+    assert.equal(callbacks, 4, "the SDK callback always runs");
+    assert.deepEqual(lines, ["[otel] trace export failed: HTTP 403", "[otel] first trace export accepted"]);
+    exporter.lastFailureLog = 0;
+    exporter.export([], () => {});
+    assert.equal(lines[2], "[otel] trace export failed: unknown error");
+    assert.doesNotMatch(lines.join("\n"), /private/);
+  } finally {
+    Object.assign(console, original);
+  }
+});
+
 test("only the plain liveness probe is left untraced", () => {
   const { isHealthCheck } = require("../scripts/otel.cjs");
   assert.equal(isHealthCheck({ url: "/health" }), true);
