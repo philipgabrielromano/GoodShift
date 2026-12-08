@@ -12,6 +12,8 @@ const preload = "./scripts/log-forwarder.cjs";
 const withoutOtel = () => {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith("OTEL_") || key.startsWith("GOODSHIFT_")) delete env[key];
+  // Isolate from a running dev app's real supervisor log, which would otherwise be forwarded.
+  env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "goodshift-fwd-empty-"));
   return env;
 };
 
