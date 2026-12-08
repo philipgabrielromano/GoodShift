@@ -196,6 +196,43 @@ class AllowlistExporter {
   }
 }
 
+/**
+ * Sends buffered spans shortly after each response instead of on a long timer.
+ *
+ * On an autoscaled deployment an instance is paused, and sometimes discarded,
+ * once it has no request in flight. Spans still waiting for the batch timer
+ * were lost with it: an isolated request, such as a monitoring check arriving
+ * during a quiet spell, was traced less than one time in ten.
+ *
+ * `soon()` asks for a flush a moment later (so the request's last spans have
+ * ended). Requests arriving together share one flush, and one flush runs at a
+ * time. A failed flush is ignored.
+ */
+function createFlusher(flush, delayMs = 100) {
+  let timer = null;
+  let running = false;
+  let again = false;
+  const run = async () => {
+    timer = null;
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      await flush();
+    } catch {
+      // The exporter reports its own failures (AllowlistExporter.report).
+    } finally {
+      running = false;
+      if (again) { again = false; soon(); }
+    }
+  };
+  function soon() {
+    if (timer) return;
+    timer = setTimeout(run, delayMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  }
+  return { soon };
+}
+
 // The platform probes /health constantly; tracing it is noise. /health/deep is
 // traced on purpose: it shows how long the Postgres and MySQL checks take.
 function isHealthCheck(request) {
@@ -224,9 +261,22 @@ function start() {
       'service.name': serviceName,
       'deployment.environment.name': process.env.NODE_ENV || 'development',
     }),
-    spanProcessors: [new BatchSpanProcessor(exporter)],
+    // The timer is only a backstop now: see createFlusher.
+    spanProcessors: [new BatchSpanProcessor(exporter, { scheduledDelayMillis: Number(process.env.OTEL_BSP_SCHEDULE_DELAY) || 1000 })],
   });
   provider.register();
+
+  // Flush shortly after every response. A diagnostics channel, so no module is patched.
+  const flusher = createFlusher(() => provider.forceFlush());
+  require('node:diagnostics_channel').subscribe('http.server.response.finish', () => flusher.soon());
+
+  // Last chance when the platform stops the instance. The launcher sends KILL
+  // one second after TERM, so the flush gets 800 ms and then the signal is
+  // re-raised with its default action: the process still exits by SIGTERM.
+  process.once('SIGTERM', () => {
+    const deadline = new Promise((resolve) => { setTimeout(resolve, 800).unref(); });
+    Promise.race([provider.forceFlush(), deadline]).catch(() => {}).finally(() => process.kill(process.pid, 'SIGTERM'));
+  });
 
   registerInstrumentations({
     tracerProvider: provider,
@@ -255,4 +305,4 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT && process.env.OTEL_SDK_DISABLED !==
   }
 }
 
-module.exports = { AllowlistExporter, EXPORTED_ATTRIBUTES, MAX_DB_SPANS_PER_TRACE, isHealthCheck };
+module.exports = { AllowlistExporter, EXPORTED_ATTRIBUTES, MAX_DB_SPANS_PER_TRACE, createFlusher, isHealthCheck };
