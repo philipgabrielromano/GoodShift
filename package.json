@@ -158,7 +158,7 @@
     },
     "@xmldom/xmldom": "^0.9.12",
     "browserslist": "^4.28.8",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "brace-expansion@^1.0.0": "^1.1.21",
     "brace-expansion@^2.0.0": "^2.1.7",
     "fflate": "^0.8.3",

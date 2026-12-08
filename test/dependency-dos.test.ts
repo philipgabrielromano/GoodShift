@@ -9,6 +9,35 @@ import { emailBrandingConfigSchema, insertEmployeeSchema, insertShiftSchema } fr
 const rootRequire = createRequire(new URL("../package.json", import.meta.url));
 const sandboxRequire = createRequire(new URL("../artifacts/mockup-sandbox/package.json", import.meta.url));
 
+test("DOMPurify excludes the SAFE_FOR_TEMPLATES bypass in every application lockfile", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(manifest.overrides.dompurify, "^3.5.1");
+  let copies = 0;
+  for (const relative of ["../", "../artifacts/mockup-sandbox/"]) {
+    const lock = JSON.parse(readFileSync(new URL(`${relative}package-lock.json`, import.meta.url), "utf8"));
+    for (const [path, entry] of Object.entries(lock.packages) as [string, any][]) {
+      if (path !== "node_modules/dompurify" && !path.endsWith("/node_modules/dompurify")) continue;
+      copies++;
+      assert.match(entry.version, /^\d+\.\d+\.\d+$/, path);
+      const [major, minor] = entry.version.split(".").map(Number);
+      assert.ok(major > 3 || (major === 3 && minor >= 5),
+        `GHSA-hrxw-jjj6-2g2j: ${relative}${path}@${entry.version}`);
+    }
+  }
+  assert.ok(copies > 0, "jsPDF must retain its sanitizer dependency");
+  const consumerRequire = createRequire(rootRequire.resolve("jspdf"));
+  assert.equal(consumerRequire("dompurify").version,
+    JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"))
+      .packages["node_modules/dompurify"].version);
+});
+
+test("jsPDF still generates PDF documents with the patched sanitizer installed", () => {
+  const { jsPDF } = rootRequire("jspdf");
+  const document = new jsPDF();
+  document.text("Dependency security smoke test", 10, 10);
+  assert.match(document.output(), /^%PDF-/);
+});
+
 test("ws stays patched against automatic-pong memory exhaustion", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(manifest.dependencies.ws, "^8.23.1");
