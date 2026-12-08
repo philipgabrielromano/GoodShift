@@ -17,6 +17,16 @@ if ! flock -n 9; then
   exit 0
 fi
 
+# State changes are also appended, with a time, to a file that
+# scripts/log-forwarder.cjs reads, so they can be seen outside the deployment
+# log. Truncated here because this supervisor now owns it. Never fatal.
+ops_log="$state_dir/supervisor.log"
+: > "$ops_log" 2>/dev/null || true
+say() {
+  echo "$1"
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >> "$ops_log" 2>/dev/null || true
+}
+
 daemon_pid=""
 proxy_pid=""
 cleanup() {
@@ -47,7 +57,7 @@ while true; do
   if ! alive "$daemon_pid" && [[ -z "$state" ]]; then
     # A responsive existing socket takes precedence over process-name guesses.
     [[ -n "$daemon_pid" ]] && wait "$daemon_pid" 2>/dev/null || true
-    echo "[Tailscale] Starting owned daemon"
+    say "[Tailscale] Starting owned daemon"
     tailscaled --tun=userspace-networking \
       --state="$state_dir/tailscaled.state" --socket="$socket" \
       --no-logs-no-support 9>&- &
@@ -58,21 +68,21 @@ while true; do
   # Bind to loopback only. A listener is not proof of remote database readiness.
   if ! alive "$proxy_pid"; then
     [[ -n "$proxy_pid" ]] && wait "$proxy_pid" 2>/dev/null || true
-    echo "[Tailscale] Starting local MySQL proxy listener"
+    say "[Tailscale] Starting local MySQL proxy listener"
     socat "TCP-LISTEN:$port,bind=127.0.0.1,fork,reuseaddr" \
       "EXEC:node $script_dir/tailscale-mysql-connect.cjs" 9>&- &
     proxy_pid=$!
   fi
 
   if [[ "$state" != "$last_state" ]]; then
-    echo "[Tailscale] Backend state: ${state:-unavailable}"
+    say "[Tailscale] Backend state: ${state:-unavailable}"
     last_state="$state"
   fi
   if [[ "$state" == "Running" ]]; then
     failures=0
     next_up=0
   elif (( $(date +%s) >= next_up )); then
-    echo "[Tailscale] Attempting tailnet connection (bounded timeout)"
+    say "[Tailscale] Attempting tailnet connection (bounded timeout)"
     # Outer deadline also bounds a CLI stuck communicating with its daemon.
     if timeout -k 5s 70s tailscale --socket="$socket" up \
       --auth-key="$TAILSCALE_AUTH_KEY" --hostname="replit-goodshift" \
@@ -84,7 +94,7 @@ while true; do
       delay=$(( retry_base * (1 << (failures < 5 ? failures - 1 : 4)) ))
       (( delay > 900 )) && delay=900
       next_up=$(( $(date +%s) + delay ))
-      echo "[Tailscale] Connection attempt failed; retry in ${delay}s (cause not inferred)"
+      say "[Tailscale] Connection attempt failed; retry in ${delay}s (cause not inferred)"
     fi
   fi
   sleep "$interval"

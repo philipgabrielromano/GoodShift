@@ -67,12 +67,17 @@ app.use((req, res, next) => {
     // the platform restarts instances that fail /health, and a MySQL or tunnel
     // outage must not turn into a restart loop. Reports up/down only.
     app.get("/health/deep", async (_req, res) => {
-      const check = async (run: () => Promise<unknown>): Promise<"ok" | "down"> => {
+      // MySQL gets longer than Postgres. A new connection through the Tailscale
+      // tunnel starts three helper programs and normally takes 1 to 1.5 s,
+      // sometimes 4 to 6 s, and the pool discards idle connections after a
+      // minute, so a check after a quiet spell always pays that. At 3 s this
+      // page reported "down" for a database that was only slow to connect.
+      const check = async (run: () => Promise<unknown>, timeoutMs = 3000): Promise<"ok" | "down"> => {
         let timer: NodeJS.Timeout | undefined;
         try {
           await Promise.race([
             run(),
-            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 3000); }),
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), timeoutMs); }),
           ]);
           return "ok";
         } catch {
@@ -84,7 +89,7 @@ app.use((req, res, next) => {
       const mysqlConfigured = !!(process.env.TAILSCALE_AUTH_KEY || process.env.MYSQL_HOST);
       const [postgres, mysql] = await Promise.all([
         check(() => pgPool.query("SELECT 1")),
-        mysqlConfigured ? check(() => mysqlPool.query("SELECT 1")) : Promise.resolve("not_configured" as const),
+        mysqlConfigured ? check(() => mysqlPool.query("SELECT 1"), 8000) : Promise.resolve("not_configured" as const),
       ]);
       const healthy = postgres === "ok" && mysql !== "down";
       res.status(healthy ? 200 : 503).json({ status: healthy ? "ok" : "degraded", postgres, mysql, timestamp: new Date().toISOString() });
