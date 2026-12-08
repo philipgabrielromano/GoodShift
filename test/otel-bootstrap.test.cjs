@@ -212,6 +212,47 @@ test("a single request is exported promptly, and again when the instance is stop
   assert.ok(bodies.some((b) => b.body.includes("/api/second")), "the request in flight at shutdown was exported too");
 });
 
+test("a request whose incoming trace header says not sampled is still traced", async () => {
+  const bodies = [];
+  const collector = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => { bodies.push(Buffer.concat(chunks).toString("latin1")); res.writeHead(200).end(); });
+  });
+  collector.listen(0, "127.0.0.1");
+  await once(collector, "listening");
+  // What the hosting platform does: a W3C trace header whose last field (00) means "not sampled".
+  const app = `
+    const express = require("express");
+    const app = express();
+    app.get("/api/upstream-unsampled", (_req, res) => res.json({ ok: true }));
+    const server = app.listen(0, "127.0.0.1", () => {
+      // A raw socket, not fetch(): the fetch instrumentation would replace the header with its own.
+      const socket = require("node:net").connect(server.address().port, "127.0.0.1", () => {
+        socket.write(["GET /api/upstream-unsampled HTTP/1.1", "Host: localhost", "Connection: close",
+          "traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00", "", ""].join(String.fromCharCode(13, 10)));
+      });
+      socket.resume();
+      socket.on("close", () => setTimeout(() => process.exit(0), 1200));
+    });`;
+  const run = async (extraEnv) => {
+    bodies.length = 0;
+    const child = spawn(process.execPath, ["--require", bootstrap, "-e", app], {
+      stdio: ["ignore", "ignore", "inherit"],
+      env: { ...withoutOtel(), OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector.address().port}`, ...extraEnv },
+    });
+    await once(child, "exit");
+    return bodies.join("");
+  };
+  try {
+    assert.match(await run({}), /\/api\/upstream-unsampled/, "traced despite the upstream decision");
+    // The standard variable still wins when someone sets it: this one restores the old behaviour.
+    assert.doesNotMatch(await run({ OTEL_TRACES_SAMPLER: "parentbased_always_on" }), /\/api\/upstream-unsampled/);
+  } finally {
+    collector.close();
+  }
+});
+
 test("production launcher preloads tracing and keeps patched libraries external", () => {
   assert.match(readFileSync("scripts/start-production.sh", "utf8"), /--require \.\/scripts\/otel\.cjs dist\/index\.cjs/);
   const allowlist = /const allowlist = \[([\s\S]*?)\];/.exec(readFileSync("script/build.ts", "utf8"))[1];
