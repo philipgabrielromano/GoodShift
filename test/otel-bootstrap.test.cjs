@@ -149,6 +149,69 @@ test("an enabled bootstrap exports a request trace without the raw URL", async (
   assert.doesNotMatch(sent, /4242|private-name|private-path/, "IDs, query strings and unmatched paths are not exported");
 });
 
+test("flushes are debounced, never overlap, and survive a failing flush", async () => {
+  const { createFlusher } = require("../scripts/otel.cjs");
+  const { setTimeout: delay } = require("node:timers/promises");
+  let started = 0, active = 0, maxActive = 0, release;
+  const flusher = createFlusher(async () => {
+    started++; active++; maxActive = Math.max(maxActive, active);
+    if (started === 1) await new Promise((resolve) => { release = resolve; });
+    active--;
+    if (started === 2) throw new Error("export failed");
+  }, 10);
+  flusher.soon(); flusher.soon(); flusher.soon();          // three responses close together
+  await delay(40);
+  assert.equal(started, 1, "one flush for requests that arrive together");
+  flusher.soon();                                            // another response while the first flush is still running
+  await delay(40);
+  assert.equal(started, 1, "no second flush while one is in flight");
+  release();
+  await delay(60);
+  assert.equal(started, 2, "the waiting flush runs once the first finishes");
+  assert.equal(maxActive, 1);
+  flusher.soon();                                            // the failure above must not break later flushes
+  await delay(40);
+  assert.equal(started, 3);
+});
+
+test("a single request is exported promptly, and again when the instance is stopped", async () => {
+  const bodies = [];
+  const collector = createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => { bodies.push({ at: Date.now(), body: Buffer.concat(chunks).toString("latin1") }); res.writeHead(200).end(); });
+  });
+  collector.listen(0, "127.0.0.1");
+  await once(collector, "listening");
+  // The batch timer is set far too long to help: only the flush after the response can deliver the span.
+  const app = `
+    const express = require("express");
+    const app = express();
+    app.get("/api/first", (_req, res) => res.json({ ok: true }));
+    app.get("/api/second", (_req, res) => { res.json({ ok: true }); setTimeout(() => process.kill(process.pid, "SIGTERM"), 5); });
+    const server = app.listen(0, "127.0.0.1", async () => {
+      const base = "http://127.0.0.1:" + server.address().port;
+      await fetch(base + "/api/first");
+      console.log("first-done " + Date.now());
+      setTimeout(() => fetch(base + "/api/second").catch(() => {}), 700);
+    });`;
+  const child = spawn(process.execPath, ["--require", bootstrap, "-e", app], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...withoutOtel(), OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector.address().port}`, OTEL_BSP_SCHEDULE_DELAY: "60000" },
+  });
+  let stdout = "";
+  child.stdout.on("data", (chunk) => { stdout += chunk; });
+  const [status, signal] = await once(child, "exit");
+  collector.close();
+  assert.equal(signal, "SIGTERM", "the process still exits by the signal it was sent");
+  assert.equal(status, null);
+  const firstDone = Number(/first-done (\d+)/.exec(stdout)[1]);
+  const first = bodies.find((b) => b.body.includes("/api/first"));
+  assert.ok(first, "the first request's span was exported");
+  assert.ok(first.at - firstDone < 600, "and within a moment of its response, not on the batch timer");
+  assert.ok(bodies.some((b) => b.body.includes("/api/second")), "the request in flight at shutdown was exported too");
+});
+
 test("production launcher preloads tracing and keeps patched libraries external", () => {
   assert.match(readFileSync("scripts/start-production.sh", "utf8"), /--require \.\/scripts\/otel\.cjs dist\/index\.cjs/);
   const allowlist = /const allowlist = \[([\s\S]*?)\];/.exec(readFileSync("script/build.ts", "utf8"))[1];
