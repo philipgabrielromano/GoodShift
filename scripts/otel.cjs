@@ -241,7 +241,7 @@ function isHealthCheck(request) {
 }
 
 function start() {
-  const { NodeTracerProvider, BatchSpanProcessor } = require('@opentelemetry/sdk-trace-node');
+  const { NodeTracerProvider, BatchSpanProcessor, AlwaysOnSampler } = require('@opentelemetry/sdk-trace-node');
   const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-proto');
   const { resourceFromAttributes } = require('@opentelemetry/resources');
   const { registerInstrumentations } = require('@opentelemetry/instrumentation');
@@ -256,7 +256,15 @@ function start() {
   // The exporter reads its endpoint and headers from the OTEL_EXPORTER_OTLP_* variables.
   const exporter = new AllowlistExporter(new OTLPTraceExporter());
 
+  // The hosting platform puts a trace header on every request it forwards, and
+  // that header usually says "not sampled". The default sampler obeys it, so
+  // most requests were never traced: only about a third of real traffic and
+  // almost none of the monitoring checks. Trace every request unless the
+  // standard OTEL_TRACES_SAMPLER variable asks for something else.
+  const sampler = process.env.OTEL_TRACES_SAMPLER ? undefined : new AlwaysOnSampler();
+
   const provider = new NodeTracerProvider({
+    ...(sampler ? { sampler } : {}),
     resource: resourceFromAttributes({
       'service.name': serviceName,
       'deployment.environment.name': process.env.NODE_ENV || 'development',
