@@ -40,6 +40,7 @@ import { registerWarehouseInventoryRoutes } from "./routes/warehouseInventory";
 import { registerCreditCardInspectionRoutes } from "./routes/creditCardInspections";
 import { registerDriverInspectionRoutes } from "./routes/driverInspections";
 import { initOrdersTable } from "./mysql";
+import { runWithStartupRetry } from "./startupRetry";
 import {
   canAccessEmployeeLocation,
   canManageEmployee,
@@ -1425,9 +1426,9 @@ export async function registerRoutes(
   });
 
   if (options.initializeOrdersTable !== false) {
-    initOrdersTable().catch((err) => {
-      console.error("[MySQL] Failed to initialize orders table:", err);
-    });
+    // Not awaited: the server must not wait for the tunnel. Retried because the
+    // tunnel is still connecting when this first runs (see startupRetry.ts).
+    void runWithStartupRetry(() => initOrdersTable(), { label: "[MySQL] Orders table setup" });
   }
 
   // === PERMISSIONS MANAGEMENT ===
